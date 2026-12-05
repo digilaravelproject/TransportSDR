@@ -41,4 +41,12 @@ return [
         'webhook' => env('RAZORPAY_WEBHOOK_SECRET'),
     ],
 
+    'osrm' => [
+        'url' => env('OSRM_URL', 'https://router.project-osrm.org'),
+    ],
+
+    'overpass' => [
+        'url' => env('OVERPASS_URL', 'https://overpass-api.de/api/interpreter'),
+    ],
+
 ];

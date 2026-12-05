@@ -43,6 +43,7 @@ class TripResource extends JsonResource
             'return_date'  => $this->return_date?->format('d-m-Y'),
             'duration_days' => $this->duration_days,
             'trip_route'   => $this->trip_route,
+            'trip_type'    => $this->trip_type,
             'pickup_address'     => $this->pickup_address,
             'destination_points' => $this->destination_points,
             'status'       => $this->status,

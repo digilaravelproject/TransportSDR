@@ -16,6 +16,9 @@ class User extends Authenticatable
         'name',
         'email',
         'phone_number',
+        'referral_code',
+        'referred_by',
+        'wallet_balance',
         'password',
         'role',
         'is_active',
@@ -27,7 +30,20 @@ class User extends Authenticatable
         'is_active'         => 'boolean',
         'email_verified_at' => 'datetime',
         'password'          => 'hashed',
+        'wallet_balance'    => 'decimal:2',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (User $user) {
+            if (!$user->referral_code) {
+                do {
+                    $code = 'TRANS' . random_int(10000, 99999);
+                } while (self::where('referral_code', $code)->exists());
+                $user->referral_code = $code;
+            }
+        });
+    }
 
     public function tenant()
     {
@@ -37,6 +53,9 @@ class User extends Authenticatable
     {
         return $this->hasOne(Staff::class);
     }
+    public function referrer() { return $this->belongsTo(self::class, 'referred_by'); }
+    public function referrals() { return $this->hasMany(self::class, 'referred_by'); }
+    public function referralRewards() { return $this->hasMany(ReferralReward::class, 'referrer_id'); }
 
     // Role helpers
     public function isSuperAdmin(): bool

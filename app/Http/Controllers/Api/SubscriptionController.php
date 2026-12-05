@@ -8,6 +8,8 @@ use App\Models\Subscription;
 use App\Models\Plan;
 use App\Models\User;
 use App\Services\RazorpayService;
+use App\Services\ReferralService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 use Exception;
 
@@ -221,21 +223,22 @@ class SubscriptionController extends Controller
                 ], 400);
             }
 
-            // Update subscription
-            $subscription->update([
-                'payment_status' => 'completed',
-                'razorpay_payment_id' => $validated['razorpay_payment_id'],
-                'status' => 'active',
-            ]);
-
-            // Calculate dates
-            $subscription->calculateRenewalDates();
-            $subscription->save();
+            $reward = DB::transaction(function () use ($subscription, $validated) {
+                $subscription->update([
+                    'payment_status' => 'completed',
+                    'razorpay_payment_id' => $validated['razorpay_payment_id'],
+                    'status' => 'active',
+                ]);
+                $subscription->calculateRenewalDates();
+                $subscription->save();
+                return app(ReferralService::class)->creditForSubscription($subscription);
+            });
 
             return response()->json([
                 'success' => true,
                 'message' => 'Payment verified. Subscription activated!',
-                'data' => new SubscriptionResource($subscription),
+                'data' => new SubscriptionResource($subscription->fresh()),
+                'referral_reward' => $reward,
             ], 200);
         } catch (\Illuminate\Validation\ValidationException $e) {
             return response()->json([

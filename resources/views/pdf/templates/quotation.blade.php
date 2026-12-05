@@ -161,6 +161,12 @@
                     <td><strong>Route:</strong> {{ $trip['route'] }}</td>
                     <td><strong>Trip Date:</strong> {{ $trip['date'] }}</td>
                 </tr>
+                @if (!empty($trip['trip_type']))
+                    <tr>
+                        <td><strong>Trip Type:</strong> {{ ucwords(str_replace('_', ' ', $trip['trip_type'])) }}</td>
+                        <td></td>
+                    </tr>
+                @endif
                 <tr>
                     <td><strong>Return Date:</strong> {{ $trip['return_date'] ?? 'Same Day' }}</td>
                     <td><strong>Duration:</strong> {{ $trip['duration'] }} Day(s)</td>

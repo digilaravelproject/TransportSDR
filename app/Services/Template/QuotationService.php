@@ -37,6 +37,7 @@ class QuotationService
                 ],
                 'trip'       => [
                     'route'              => (string) ($lead->trip_route ?? ''),
+                    'trip_type'          => $lead->trip_type,
                     'date'               => $lead->trip_date?->format('d-m-Y') ?? '',
                     'return_date'        => $lead->return_date?->format('d-m-Y'),
                     'duration'           => (int) ($lead->duration_days ?? 0),

@@ -16,6 +16,7 @@ Route::post('/auth/register/resend-otp', [Api\AuthController::class, 'registerRe
 
 // Route::post('/auth/login', [Api\AuthController::class, 'login']);
 Route::post('/auth/signup',          [Api\AuthController::class, 'signup']);
+Route::get('/referrals/users/{code}', [Api\ReferralController::class, 'userByCode']);
 Route::post('/auth/send-otp',        [Api\AuthController::class, 'sendLoginOtp']);
 Route::post('/auth/verify-login-otp', [Api\AuthController::class, 'verifyLoginOtp']);
 Route::post('/auth/resend-login-otp', [Api\AuthController::class, 'resendLoginOtp']);
@@ -124,6 +125,8 @@ Route::middleware(['auth:sanctum', 'tenant'])
             Route::get('/{lead}/bill',         [Api\LeadController::class, 'bill']);
         });
 
+        Route::post('route-estimates', Api\RouteEstimateController::class);
+
         // Notifications
         Route::get('notifications', [Api\NotificationController::class, 'index']);
 
@@ -201,6 +204,12 @@ Route::middleware(['auth:sanctum', 'tenant'])
             });
         });
         // MODULE 5 — Corporate / Company Duty Management
+        Route::get('corporates', [Api\CorporateController::class, 'index']);
+        Route::post('corporates', [Api\CorporateController::class, 'store']);
+        Route::get('corporates/{corporate}', [Api\CorporateController::class, 'show']);
+        Route::match(['put', 'patch'], 'corporates/{corporate}', [Api\CorporateController::class, 'update']);
+        Route::get('corporate/{corporate}', [Api\CorporateController::class, 'show']);
+        Route::match(['put', 'patch'], 'corporate/{corporate}', [Api\CorporateController::class, 'update']);
         Route::prefix('vendors')->group(function () {
             Route::post('/', [Api\VendorController::class, 'store']);
             Route::get('/', [Api\VendorController::class, 'index']);
@@ -326,6 +335,8 @@ Route::middleware(['auth:sanctum', 'tenant'])
             Route::post('{id}/pause', [Api\SubscriptionController::class, 'pause']);
             Route::post('{id}/resume', [Api\SubscriptionController::class, 'resume']);
         });
+
+        Route::get('wallet/referrals', [Api\ReferralController::class, 'wallet']);
 
         // MODULE 11 — Shifts Management
         Route::prefix('shifts')->group(function () {

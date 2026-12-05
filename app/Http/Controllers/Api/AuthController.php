@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\{User, Tenant};
 use App\Services\OtpService;
+use App\Services\ReferralService;
+use App\Mail\ReferralWelcomeMail;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{Hash, DB, Storage};
+use Illuminate\Support\Facades\{Hash, DB, Storage, Mail};
 use Illuminate\Support\Str;
 
 class AuthController extends Controller
@@ -136,6 +138,7 @@ class AuthController extends Controller
                 'owner_name'  => 'required|string|max:255',
                 'phone'       => 'required|digits:10',
                 'email'       => 'required|email|unique:users,email',
+                'referral_code' => 'nullable|string|exists:users,referral_code',
             ], [
                 'vendor_name.required' => 'Vendor name is required.',
                 'owner_name.required'  => 'Owner name is required.',
@@ -156,6 +159,7 @@ class AuthController extends Controller
         try {
             // 2. Tenant + User save karo
             DB::transaction(function () use ($request) {
+                $referrer = app(ReferralService::class)->resolveReferrer($request->referral_code);
                 $tenant = Tenant::create([
                     'company_name' => $request->vendor_name,
                     'owner_name'   => $request->owner_name,
@@ -172,6 +176,8 @@ class AuthController extends Controller
                     'password'  => bcrypt(\Illuminate\Support\Str::random(16)),
                     'role'      => 'admin',
                     'is_active' => true,
+                    'referral_code' => app(ReferralService::class)->generateUniqueCode(),
+                    'referred_by' => $referrer?->id,
                 ]);
             });
 
@@ -179,6 +185,7 @@ class AuthController extends Controller
             // Ab verifyLoginOtp seedha kaam karega
             $user = User::where('email', $request->email)->first();
             $this->otpService->sendLoginOtp($user);
+            Mail::to($user->email)->send(new ReferralWelcomeMail($user));
 
             return response()->json([
                 'success' => true,
@@ -787,6 +794,7 @@ class AuthController extends Controller
                     'gstin'        => $user->tenant?->gstin,
                     'address'      => $user->tenant?->address,
                     'logo_url'     => $user->tenant?->logo_url,
+                    'referral_code' => $user->referral_code,
                 ],
             ]);
         } catch (\Exception $e) {
@@ -1071,6 +1079,8 @@ class AuthController extends Controller
                     'address'      => $user->tenant?->address,
                     'logo_url'     => $user->tenant?->logo_url,
                     'remaining_trial_days' => $remainingTrialDays,
+                    'referral_code' => $user->referral_code,
+                    'wallet_balance' => (float) $user->wallet_balance,
                 ],
             ]);
         } catch (\Exception $e) {
@@ -1096,6 +1106,7 @@ class AuthController extends Controller
                 'email' => 'required|email|unique:users,email',
                 'password' => 'required|string|min:8|confirmed',
                 'password_confirmation' => 'required|string',
+                'referral_code' => 'nullable|string|exists:users,referral_code',
             ], [
                 'agency_name.required' => 'Agency name is required.',
                 'agency_name.max' => 'Agency name must not exceed 255 characters.',
@@ -1122,6 +1133,7 @@ class AuthController extends Controller
 
         try {
             return DB::transaction(function () use ($validated) {
+                $referrer = app(ReferralService::class)->resolveReferrer($validated['referral_code'] ?? null);
                 // 1. Create Tenant (Agency)
                 $tenant = Tenant::create([
                     'company_name' => $validated['agency_name'],
@@ -1139,7 +1151,11 @@ class AuthController extends Controller
                     'password'  => Hash::make($validated['password']),
                     'role'      => 'admin',
                     'is_active' => true,
+                    'referral_code' => app(ReferralService::class)->generateUniqueCode(),
+                    'referred_by' => $referrer?->id,
                 ]);
+
+                Mail::to($user->email)->send(new ReferralWelcomeMail($user));
 
                 // 3. Generate API Token
                 $token = $user->createToken('api-token')->plainTextToken;
@@ -1156,6 +1172,7 @@ class AuthController extends Controller
                             'role'         => $user->role,
                             'tenant_id'    => $tenant->id,
                             'agency_name'  => $tenant->company_name,
+                            'referral_code' => $user->referral_code,
                         ],
                         'token' => $token,
                     ],

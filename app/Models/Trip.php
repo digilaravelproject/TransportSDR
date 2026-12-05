@@ -18,6 +18,7 @@ class Trip extends Model
         'return_date',
         'duration_days',
         'trip_route',
+        'trip_type',
         'pickup_address',
         'destination_points',
         'assigned_vehicles',

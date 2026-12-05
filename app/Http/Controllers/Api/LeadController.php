@@ -66,6 +66,7 @@ class LeadController extends Controller
     {
         $rules = [
             'trip_route' => 'required|string',
+            'trip_type' => 'required|string|max:50',
             'trip_date' => 'required|date',
             'duration_days' => 'required|integer|min:1',
             'vehicle_type' => 'required|integer|min:1',
@@ -79,9 +80,14 @@ class LeadController extends Controller
             'points.*.order' => 'required|integer',
             'customer_name' => 'required|string',
             'customer_contact' => 'required|string',
-            'total_amount' => 'required|numeric',
-            'advance_amount' => 'sometimes|numeric',
-            'pending_amount' => 'sometimes|numeric',
+            'total_amount' => 'required|numeric|min:0',
+            'gst' => 'sometimes|boolean',
+            'is_gst' => 'sometimes|boolean',
+            'gst_percentage' => 'sometimes|numeric|min:0|max:28',
+            'gst_persentage' => 'sometimes|numeric|min:0|max:28',
+            'gst_percent' => 'sometimes|numeric|min:0|max:28',
+            'advance_amount' => 'sometimes|numeric|min:0',
+            'pending_amount' => 'sometimes|numeric|min:0',
         ];
 
         $validator = Validator::make($request->all(), $rules);
@@ -92,9 +98,10 @@ class LeadController extends Controller
 
         $data = $validator->validated();
 
+        $data = $this->applyGst($data, $request->all());
         // Ensure numeric defaults
         $data['advance_amount'] = $data['advance_amount'] ?? 0;
-        $data['pending_amount'] = $data['pending_amount'] ?? max(0, ($data['total_amount'] - $data['advance_amount']));
+        $data['pending_amount'] = max(0, ($data['total_with_tax'] - $data['advance_amount']));
         $data['tenant_id'] = auth()->user()->tenant_id ?? null;
 
         $lead = Lead::create($data);
@@ -157,6 +164,7 @@ class LeadController extends Controller
     {
         $rules = [
             'trip_route' => 'sometimes|string',
+            'trip_type' => 'sometimes|string|max:50',
             'trip_date' => 'sometimes|date',
             'duration_days' => 'sometimes|integer|min:1',
             'vehicle_type' => 'sometimes|integer|min:1',
@@ -165,9 +173,14 @@ class LeadController extends Controller
             'points' => 'sometimes|array|min:1',
             'customer_name' => 'sometimes|string',
             'customer_contact' => 'sometimes|string',
-            'total_amount' => 'sometimes|numeric',
-            'advance_amount' => 'sometimes|numeric',
-            'pending_amount' => 'sometimes|numeric',
+            'total_amount' => 'sometimes|numeric|min:0',
+            'gst' => 'sometimes|boolean',
+            'is_gst' => 'sometimes|boolean',
+            'gst_percentage' => 'sometimes|numeric|min:0|max:28',
+            'gst_persentage' => 'sometimes|numeric|min:0|max:28',
+            'gst_percent' => 'sometimes|numeric|min:0|max:28',
+            'advance_amount' => 'sometimes|numeric|min:0',
+            'pending_amount' => 'sometimes|numeric|min:0',
         ];
 
         $validator = Validator::make($request->all(), $rules);
@@ -176,7 +189,19 @@ class LeadController extends Controller
             return response()->json(['success' => false, 'errors' => $validator->errors()], 422);
         }
 
-        $lead->update($validator->validated());
+        $data = $validator->validated();
+        $gstKeysChanged = collect(['total_amount', 'gst', 'is_gst', 'gst_percentage', 'gst_persentage', 'gst_percent'])->contains(fn ($key) => $request->has($key));
+        if ($gstKeysChanged) {
+            $input = $request->all();
+            $input['total_amount'] = $input['total_amount'] ?? (float) ($lead->base_amount ?: $lead->total_amount);
+            $input['is_gst'] = $input['is_gst'] ?? $input['gst'] ?? $lead->is_gst;
+            $input['gst_percent'] = $input['gst_percent'] ?? $input['gst_percentage'] ?? $input['gst_persentage'] ?? ((float) $lead->gst_percent > 0 ? $lead->gst_percent : 18);
+            $data = $this->applyGst($data, $input);
+            $data['pending_amount'] = max(0, $data['total_with_tax'] - ($data['advance_amount'] ?? $lead->advance_amount));
+        } elseif ($request->has('advance_amount')) {
+            $data['pending_amount'] = max(0, (float) $lead->total_with_tax - (float) $data['advance_amount']);
+        }
+        $lead->update($data);
 
         // regenerate quotation PDF when lead changes
         try {
@@ -438,6 +463,7 @@ class LeadController extends Controller
                 'return_date' => $lead->return_date?->toDateString() ?? null,
                 'duration_days' => $lead->duration_days ?? 1,
                 'trip_route' => $lead->trip_route,
+                'trip_type' => $lead->trip_type,
                 'pickup_address' => $lead->pickup_address,
                 // preserve full lead points objects when converting to trip
                 'destination_points' => $lead->points ? $lead->points : [],
@@ -450,7 +476,7 @@ class LeadController extends Controller
                 'customer_contact' => $lead->customer_contact,
                 'driver_id' => $data['driver_id'] ?? $lead->driver_id ?? null,
                 'helper_id' => $data['helper_id'] ?? null,
-                'total_amount' => $data['total_amount'] ?? $lead->total_amount ?? 0,
+                'total_amount' => $data['total_amount'] ?? $lead->base_amount ?? $lead->total_amount ?? 0,
                 'advance_amount' => $data['advance_amount'] ?? $lead->advance_amount ?? 0,
                 'discount' => $data['discount'] ?? $lead->discount ?? 0,
                 'is_gst' => $data['is_gst'] ?? $lead->is_gst ?? false,
@@ -479,6 +505,24 @@ class LeadController extends Controller
         } catch (\Exception $e) {
             return response()->json(['success' => false, 'message' => 'Failed to convert lead to trip', 'error' => $e->getMessage()], 500);
         }
+    }
+
+    private function applyGst(array $data, array $input): array
+    {
+        $base = round((float) ($input['total_amount'] ?? 0), 2);
+        $isGst = filter_var($input['gst'] ?? $input['is_gst'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $percent = $isGst ? (float) ($input['gst_percentage'] ?? $input['gst_persentage'] ?? $input['gst_percent'] ?? 18) : 0;
+        $tax = round($base * $percent / 100, 2);
+        $total = round($base + $tax, 2);
+        unset($data['gst'], $data['gst_percentage'], $data['gst_persentage']);
+        return array_merge($data, [
+            'base_amount' => $base,
+            'is_gst' => $isGst,
+            'gst_percent' => $percent,
+            'tax_amount' => $tax,
+            'total_with_tax' => $total,
+            'total_amount' => $total,
+        ]);
     }
 
     // GET /api/v1/leads/{lead}/expenses

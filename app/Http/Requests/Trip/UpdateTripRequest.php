@@ -17,6 +17,7 @@ class UpdateTripRequest extends FormRequest
             'return_date'          => 'nullable|date|after_or_equal:trip_date',
             'duration_days'        => 'sometimes|integer|min:1',
             'trip_route'           => 'sometimes|string|max:255',
+            'trip_type'            => 'sometimes|nullable|string|max:50',
             'pickup_address'       => 'sometimes|string',
             'destination_points'   => 'sometimes|array|min:1',
             'destination_points.*' => 'string|max:255',

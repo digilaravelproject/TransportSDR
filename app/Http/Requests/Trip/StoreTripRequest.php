@@ -17,6 +17,7 @@ class StoreTripRequest extends FormRequest
             'return_date'          => 'nullable|date|after_or_equal:trip_date',
             'duration_days'        => 'required|integer|min:1',
             'trip_route'           => 'required|string|max:255',
+            'trip_type'            => 'nullable|string|max:50',
             'pickup_address'       => 'required|string',
             // Accept either 'destination_points' (array of names) or
             // 'points' (lead-style array of objects with details). Prefer

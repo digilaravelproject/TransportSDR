@@ -10,10 +10,13 @@ class Lead extends Model
 {
     use SoftDeletes;
 
+    protected $appends = ['gst', 'gst_percentage'];
+
     protected $fillable = [
         'tenant_id',
         'lead_number',
         'trip_route',
+        'trip_type',
         'trip_date',
         'duration_days',
         'vehicle_type',
@@ -22,6 +25,11 @@ class Lead extends Model
         'points',
         'customer_name',
         'customer_contact',
+        'base_amount',
+        'is_gst',
+        'gst_percent',
+        'tax_amount',
+        'total_with_tax',
         'total_amount',
         'advance_amount',
         'pending_amount',
@@ -34,6 +42,11 @@ class Lead extends Model
     protected $casts = [
         'trip_date' => 'date',
         'points'    => 'array',
+        'is_gst' => 'boolean',
+        'base_amount' => 'decimal:2',
+        'gst_percent' => 'decimal:2',
+        'tax_amount' => 'decimal:2',
+        'total_with_tax' => 'decimal:2',
         'total_amount'   => 'decimal:2',
         'advance_amount' => 'decimal:2',
         'pending_amount' => 'decimal:2',
@@ -94,32 +107,15 @@ class Lead extends Model
 
     public function getQuotedAmountAttribute()
     {
-        return $this->total_amount ?? 0;
+        return $this->base_amount ?? $this->total_amount ?? 0;
     }
+
+    public function getGstAttribute(): bool { return (bool) $this->is_gst; }
+    public function getGstPercentageAttribute(): float { return (float) $this->gst_percent; }
 
     public function getDiscountAttribute()
     {
         return $this->attributes['discount'] ?? 0;
-    }
-
-    public function getIsGstAttribute()
-    {
-        return (bool) ($this->attributes['is_gst'] ?? false);
-    }
-
-    public function getGstPercentAttribute()
-    {
-        return $this->attributes['gst_percent'] ?? 0;
-    }
-
-    public function getTaxAmountAttribute()
-    {
-        return $this->attributes['tax_amount'] ?? 0;
-    }
-
-    public function getTotalWithTaxAttribute()
-    {
-        return $this->attributes['total_with_tax'] ?? ($this->total_amount ?? 0);
     }
 
     public function getNumberOfVehiclesAttribute()
