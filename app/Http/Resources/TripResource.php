@@ -31,7 +31,6 @@ class TripResource extends JsonResource
         $vehicles = $vehicleIds->isEmpty()
             ? collect()
             : Vehicle::withoutGlobalScope('tenant')
-                ->where('tenant_id', $this->tenant_id)
                 ->whereIn('id', $vehicleIds)
                 ->get()
                 ->sortBy(fn ($vehicle) => $vehicleIds->search((int) $vehicle->id))
