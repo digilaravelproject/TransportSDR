@@ -43,6 +43,20 @@ curl --request GET 'http://localhost/TransportSDR/public/api/referrals/users/TRA
   --header 'Accept: application/json'
 ```
 
+## Login OTP with referral code
+
+When a valid code is supplied, the referred user's `referred_by` column is set to the owner of that code. The user's own unique `referral_code` is not overwritten.
+
+```bash
+curl --request POST 'http://localhost/TransportSDR/public/api/auth/send-otp' \
+  --header 'Accept: application/json' \
+  --header 'Content-Type: application/json' \
+  --data-raw '{
+    "email": "referred-user@example.com",
+    "referral_code": "TRANS12345"
+  }'
+```
+
 ## 4. Get logged-in profile (includes referral code and wallet balance)
 
 ```bash

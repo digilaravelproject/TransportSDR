@@ -598,9 +598,12 @@ class AuthController extends Controller
         try {
             $request->validate([
                 'email' => 'required|email',
+                'referral_code' => 'nullable|string|size:9|exists:users,referral_code',
             ], [
                 'email.required' => 'Email address is required.',
                 'email.email'    => 'Please enter a valid email address.',
+                'referral_code.size' => 'Referral code must be exactly 9 characters.',
+                'referral_code.exists' => 'The provided referral code is invalid.',
             ]);
         } catch (\Illuminate\Validation\ValidationException $e) {
             return response()->json([
@@ -634,11 +637,43 @@ class AuthController extends Controller
                 ], 403);
             }
 
+            $referralApplied = false;
+            $referrer = null;
+            if ($request->filled('referral_code')) {
+                $referrer = app(ReferralService::class)->resolveReferrer($request->referral_code);
+
+                if ($referrer->id === $user->id) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'You cannot use your own referral code.',
+                    ], 422);
+                }
+
+                if ($user->referred_by && (int) $user->referred_by !== (int) $referrer->id) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'A referral code has already been applied to this account.',
+                    ], 409);
+                }
+
+                if (!$user->referred_by) {
+                    $referralApplied = User::whereKey($user->id)
+                        ->whereNull('referred_by')
+                        ->update(['referred_by' => $referrer->id]) === 1;
+                    $user->refresh();
+                }
+            }
+
             $this->otpService->sendLoginOtp($user);
 
             return response()->json([
                 'success' => true,
                 'message' => 'OTP has been sent to ' . $this->otpService->maskEmail($user->email) . '. Please check your email.',
+                'data' => [
+                    'referral_code' => $request->input('referral_code'),
+                    'referrer_id' => $user->referred_by,
+                    'referral_applied' => $referralApplied,
+                ],
             ]);
         } catch (\Exception $e) {
             return response()->json([
@@ -1080,6 +1115,8 @@ class AuthController extends Controller
                     'logo_url'     => $user->tenant?->logo_url,
                     'remaining_trial_days' => $remainingTrialDays,
                     'referral_code' => $user->referral_code,
+                    'referred_by' => $user->referred_by,
+                    'used_referral_code' => $user->referrer?->referral_code,
                     'wallet_balance' => (float) $user->wallet_balance,
                 ],
             ]);
