@@ -5,12 +5,13 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use App\Models\Customer;
+use App\Traits\BelongsToTenant;
 use Carbon\Carbon;
 class Lead extends Model
 {
-    use SoftDeletes;
+    use SoftDeletes, BelongsToTenant;
 
-    protected $appends = ['gst', 'gst_percentage'];
+    protected $appends = ['gst', 'gst_percentage', 'transport_amount', 'taxable_subtotal', 'final_quotation_amount'];
 
     protected $fillable = [
         'tenant_id',
@@ -26,6 +27,9 @@ class Lead extends Model
         'customer_name',
         'customer_contact',
         'base_amount',
+        'toll_amount',
+        'tolls',
+        'route_distance_km',
         'is_gst',
         'gst_percent',
         'tax_amount',
@@ -44,6 +48,9 @@ class Lead extends Model
         'points'    => 'array',
         'is_gst' => 'boolean',
         'base_amount' => 'decimal:2',
+        'toll_amount' => 'decimal:2',
+        'tolls' => 'array',
+        'route_distance_km' => 'decimal:2',
         'gst_percent' => 'decimal:2',
         'tax_amount' => 'decimal:2',
         'total_with_tax' => 'decimal:2',
@@ -112,6 +119,9 @@ class Lead extends Model
 
     public function getGstAttribute(): bool { return (bool) $this->is_gst; }
     public function getGstPercentageAttribute(): float { return (float) $this->gst_percent; }
+    public function getTransportAmountAttribute(): float { return (float) $this->base_amount; }
+    public function getTaxableSubtotalAttribute(): float { return round((float) $this->base_amount + (float) $this->toll_amount, 2); }
+    public function getFinalQuotationAmountAttribute(): float { return (float) $this->total_with_tax; }
 
     public function getDiscountAttribute()
     {

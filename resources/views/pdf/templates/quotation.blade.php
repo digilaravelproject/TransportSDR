@@ -206,6 +206,16 @@
                     <td>{{ $trip['number_of_vehicles'] }}</td>
                     <td class="right">{{ number_format($pricing['amount'], 2) }}</td>
                 </tr>
+                @if (($pricing['toll_amount'] ?? 0) > 0)
+                    <tr>
+                        <td colspan="4">Toll Charges</td>
+                        <td class="right">{{ number_format($pricing['toll_amount'], 2) }}</td>
+                    </tr>
+                    <tr class="total-row">
+                        <td colspan="4">Taxable Subtotal</td>
+                        <td class="right">{{ number_format($pricing['taxable_subtotal'], 2) }}</td>
+                    </tr>
+                @endif
                 @if ($pricing['discount'] > 0)
                     <tr>
                         <td colspan="4">Discount</td>

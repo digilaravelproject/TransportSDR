@@ -80,7 +80,11 @@ class LeadController extends Controller
             'points.*.order' => 'required|integer',
             'customer_name' => 'required|string',
             'customer_contact' => 'required|string',
-            'total_amount' => 'required|numeric|min:0',
+            'total_amount' => 'required_without:transport_amount|numeric|min:0',
+            'transport_amount' => 'required_without:total_amount|numeric|min:0',
+            'toll_amount' => 'sometimes|numeric|min:0',
+            'tolls' => 'sometimes|array',
+            'route_distance_km' => 'sometimes|numeric|min:0',
             'gst' => 'sometimes|boolean',
             'is_gst' => 'sometimes|boolean',
             'gst_percentage' => 'sometimes|numeric|min:0|max:28',
@@ -159,6 +163,22 @@ class LeadController extends Controller
         ]);
     }
 
+    public function stats()
+    {
+        $query = Lead::query();
+        return response()->json(['success' => true, 'data' => [
+            'total' => (clone $query)->count(),
+            'pending' => (clone $query)->where('status', 'pending')->count(),
+            'quoted' => (clone $query)->where('status', 'quoted')->count(),
+            'confirmed' => (clone $query)->where('status', 'confirmed')->count(),
+            'converted' => (clone $query)->where('status', 'converted')->count(),
+            'cancelled' => (clone $query)->where('status', 'cancelled')->count(),
+            'quotation_value' => (float) (clone $query)->sum('total_with_tax'),
+            'toll_value' => (float) (clone $query)->sum('toll_amount'),
+            'gst_value' => (float) (clone $query)->sum('tax_amount'),
+        ]]);
+    }
+
     // PUT /api/v1/leads/{lead}
     public function update(Request $request, Lead $lead)
     {
@@ -174,6 +194,10 @@ class LeadController extends Controller
             'customer_name' => 'sometimes|string',
             'customer_contact' => 'sometimes|string',
             'total_amount' => 'sometimes|numeric|min:0',
+            'transport_amount' => 'sometimes|numeric|min:0',
+            'toll_amount' => 'sometimes|numeric|min:0',
+            'tolls' => 'sometimes|array',
+            'route_distance_km' => 'sometimes|numeric|min:0',
             'gst' => 'sometimes|boolean',
             'is_gst' => 'sometimes|boolean',
             'gst_percentage' => 'sometimes|numeric|min:0|max:28',
@@ -190,10 +214,11 @@ class LeadController extends Controller
         }
 
         $data = $validator->validated();
-        $gstKeysChanged = collect(['total_amount', 'gst', 'is_gst', 'gst_percentage', 'gst_persentage', 'gst_percent'])->contains(fn ($key) => $request->has($key));
+        $gstKeysChanged = collect(['total_amount', 'transport_amount', 'toll_amount', 'gst', 'is_gst', 'gst_percentage', 'gst_persentage', 'gst_percent'])->contains(fn ($key) => $request->has($key));
         if ($gstKeysChanged) {
             $input = $request->all();
-            $input['total_amount'] = $input['total_amount'] ?? (float) ($lead->base_amount ?: $lead->total_amount);
+            $input['transport_amount'] = $input['transport_amount'] ?? $input['total_amount'] ?? (float) ($lead->base_amount ?: $lead->total_amount);
+            $input['toll_amount'] = $input['toll_amount'] ?? (float) $lead->toll_amount;
             $input['is_gst'] = $input['is_gst'] ?? $input['gst'] ?? $lead->is_gst;
             $input['gst_percent'] = $input['gst_percent'] ?? $input['gst_percentage'] ?? $input['gst_persentage'] ?? ((float) $lead->gst_percent > 0 ? $lead->gst_percent : 18);
             $data = $this->applyGst($data, $input);
@@ -365,6 +390,8 @@ class LeadController extends Controller
         }
     }
 
+    public function quotation(Lead $lead) { return $this->bill($lead); }
+
     // GET /api/v1/leads/vehicles/list
     public function vehicleList()
     {
@@ -431,6 +458,10 @@ class LeadController extends Controller
         $lead->save();
         try {
             $this->notificationService->create('Driver Assigned', "Driver assigned to {$lead->lead_number}", ['lead_id' => $lead->id, 'driver_id' => $driverId], 'assign', 'medium');
+            $driverUser = Staff::with('user')->find($driverId)?->user;
+            if ($driverUser && $driverUser->id !== auth()->id()) {
+                $this->notificationService->sendToUser($driverUser, 'New Lead Assignment', "You were assigned to {$lead->lead_number}", ['lead_id' => $lead->id, 'driver_id' => $driverId], 'assign', 'high');
+            }
         } catch (\Throwable $e) {}
 
         return response()->json(['success' => true, 'message' => 'Driver assigned.', 'data' => $lead->load('driver')]);
@@ -476,7 +507,7 @@ class LeadController extends Controller
                 'customer_contact' => $lead->customer_contact,
                 'driver_id' => $data['driver_id'] ?? $lead->driver_id ?? null,
                 'helper_id' => $data['helper_id'] ?? null,
-                'total_amount' => $data['total_amount'] ?? $lead->base_amount ?? $lead->total_amount ?? 0,
+                'total_amount' => $data['total_amount'] ?? $lead->taxable_subtotal ?? $lead->total_amount ?? 0,
                 'advance_amount' => $data['advance_amount'] ?? $lead->advance_amount ?? 0,
                 'discount' => $data['discount'] ?? $lead->discount ?? 0,
                 'is_gst' => $data['is_gst'] ?? $lead->is_gst ?? false,
@@ -507,16 +538,21 @@ class LeadController extends Controller
         }
     }
 
+    public function convert(Request $request, Lead $lead) { return $this->convertToTrip($request, $lead); }
+
     private function applyGst(array $data, array $input): array
     {
-        $base = round((float) ($input['total_amount'] ?? 0), 2);
+        $base = round((float) ($input['transport_amount'] ?? $input['total_amount'] ?? 0), 2);
+        $toll = round((float) ($input['toll_amount'] ?? 0), 2);
+        $taxableSubtotal = round($base + $toll, 2);
         $isGst = filter_var($input['gst'] ?? $input['is_gst'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $percent = $isGst ? (float) ($input['gst_percentage'] ?? $input['gst_persentage'] ?? $input['gst_percent'] ?? 18) : 0;
-        $tax = round($base * $percent / 100, 2);
-        $total = round($base + $tax, 2);
-        unset($data['gst'], $data['gst_percentage'], $data['gst_persentage']);
+        $tax = round($taxableSubtotal * $percent / 100, 2);
+        $total = round($taxableSubtotal + $tax, 2);
+        unset($data['gst'], $data['gst_percentage'], $data['gst_persentage'], $data['transport_amount']);
         return array_merge($data, [
             'base_amount' => $base,
+            'toll_amount' => $toll,
             'is_gst' => $isGst,
             'gst_percent' => $percent,
             'tax_amount' => $tax,

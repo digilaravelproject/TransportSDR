@@ -53,6 +53,8 @@ class QuotationService
                 ],
                 'pricing'    => [
                     'amount'          => $lead->quoted_amount,
+                    'toll_amount'     => $lead->toll_amount,
+                    'taxable_subtotal'=> $lead->taxable_subtotal,
                     'discount'        => $lead->discount,
                     'is_gst'          => $lead->is_gst,
                     'gst_percent'     => $lead->gst_percent,

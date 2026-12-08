@@ -60,6 +60,8 @@ Route::middleware(['auth:sanctum', 'tenant'])
         Route::post('auth/logout', [Api\AuthController::class, 'logout']);
         Route::get('auth/me',      [Api\AuthController::class, 'me']);
         Route::post('auth/profile/update',   [Api\AuthController::class, 'updateProfile']);
+        Route::post('mobile-tokens', [Api\DeviceTokenController::class, 'store']);
+        Route::delete('mobile-tokens', [Api\DeviceTokenController::class, 'destroy']);
         // Shift Drivers Management
         Route::get('drivers', [Api\ShiftController::class, 'driversList']);
         Route::get('drivers/{shift_id}', [Api\ShiftController::class, 'availableDrivers']);
@@ -100,6 +102,8 @@ Route::middleware(['auth:sanctum', 'tenant'])
             Route::get('/',                      [Api\LeadController::class, 'index']);
             Route::post('/',                     [Api\LeadController::class, 'store']);
             Route::get('/stats',                 [Api\LeadController::class, 'stats']);
+            Route::get('vehicles/list',          [Api\LeadController::class, 'vehicleList']);
+            Route::get('drivers/list',           [Api\LeadController::class, 'driverList']);
             Route::get('/{lead}',                [Api\LeadController::class, 'show']);
             Route::put('/{lead}',                [Api\LeadController::class, 'update']);
             Route::delete('/{lead}',             [Api\LeadController::class, 'destroy']);
@@ -109,9 +113,7 @@ Route::middleware(['auth:sanctum', 'tenant'])
             Route::get('/{lead}/followups',     [Api\LeadController::class, 'followups']);
             Route::post('/{lead}/followups',    [Api\LeadController::class, 'addFollowup']);
             // Vehicle / Driver assignment + lists
-            Route::get('vehicles/list',          [Api\LeadController::class, 'vehicleList']);
             Route::post('{lead}/assign-vehicle', [Api\LeadController::class, 'assignVehicle']);
-            Route::get('drivers/list',           [Api\LeadController::class, 'driverList']);
             Route::post('{lead}/assign-driver',  [Api\LeadController::class, 'assignDriver']);
 
             // Expenses & Duty sheets
@@ -129,6 +131,7 @@ Route::middleware(['auth:sanctum', 'tenant'])
 
         // Notifications
         Route::get('notifications', [Api\NotificationController::class, 'index']);
+        Route::patch('notifications/{notification}/read', [Api\NotificationController::class, 'markRead']);
 
         // Home stats
         Route::get('home/stats', [Api\HomeController::class, 'stats']);

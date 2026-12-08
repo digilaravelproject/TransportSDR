@@ -47,6 +47,17 @@ return [
 
     'overpass' => [
         'url' => env('OVERPASS_URL', 'https://overpass-api.de/api/interpreter'),
+        'fallback_urls' => env('OVERPASS_FALLBACK_URLS', 'https://overpass.kumi.systems/api/interpreter,https://overpass.nchc.org.tw/api/interpreter'),
+    ],
+
+    'firebase' => [
+        'project_id' => env('FIREBASE_PROJECT_ID'),
+        'client_email' => env('FIREBASE_CLIENT_EMAIL'),
+        'private_key' => env('FIREBASE_PRIVATE_KEY'),
+    ],
+
+    'google_routes' => [
+        'api_key' => env('GOOGLE_ROUTES_API_KEY'),
     ],
 
 ];

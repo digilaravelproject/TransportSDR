@@ -56,6 +56,7 @@ class User extends Authenticatable
     public function referrer() { return $this->belongsTo(self::class, 'referred_by'); }
     public function referrals() { return $this->hasMany(self::class, 'referred_by'); }
     public function referralRewards() { return $this->hasMany(ReferralReward::class, 'referrer_id'); }
+    public function deviceTokens() { return $this->hasMany(DeviceToken::class); }
 
     // Role helpers
     public function isSuperAdmin(): bool
